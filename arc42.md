@@ -6,56 +6,54 @@
 
 ---
 
-## 1. Introdução e Metas
-
-### 1.1 Visão Geral e Requisitos Funcionais (MVP)
-O **FIN** é um aplicativo mobile de controle financeiro pessoal voltado para o uso cotidiano, focado em simplicidade, baixo custo operacional e segurança.
-* **RF01 — Registro de Entradas:** Permitir o lançamento rápido de receitas/rendas.
-* **RF02 — Registro de Saídas:** Permitir o lançamento rápido de despesas (manual ou via leitura de comprovante).
-* **RF03 — Cálculo e Exibição de Saldo:** Consolidar entradas e saídas para exibir o saldo atualizado (`Entradas - Saídas`).
-* **RF04 — Gestão de Categorias:** Permitir que o próprio usuário crie, edite e gerencie suas categorias personalizadas.
-* **RF05 — Assistente Inteligente (IA):** Extrair dados de comprovantes/notas fiscais (pré-preenchendo o formulário para revisão do usuário), sugerir categorias por texto e responder dúvidas sobre os gastos.
-
-### 1.2 Metas de Qualidade (Requisitos Não Funcionais)
-| Prioridade | Atributo de Qualidade | Cenário / Objetivo |
-| :--- | :--- | :--- |
-| **1** | **Baixo Custo** | Operar **100% dentro de camadas gratuitas (*free-tier*)** de nuvem e APIs. |
-| **2** | **Segurança e Privacidade** | Garantir isolamento estrito de dados por usuário, proteção de credenciais e descarte imediato de imagens de comprovantes após extração. |
-| **3** | **Facilidade de Uso e Resiliência** | Interface limpa e intuitiva, permitindo registrar transações em poucos segundos mesmo sem internet (fila de cache local). |
-
-### 1.3 Partes Interessadas (Stakeholders)
-| Papel | Interesse / Expectativa |
-| :--- | :--- |
-| **Usuário Final** | Registrar entradas, saídas e comprovantes com rapidez no dia a dia e acompanhar o saldo sem complexidade. |
-| **Arquiteto / Desenvolvedor** | Construir e manter o sistema com código limpo, baixo acoplamento e custo zero de infraestrutura inicial. |
+## 1. Diretrizes de Interface (UI/UX)
+* **Identidade Visual:** Estética inspirada em softwares clássicos/retrô (bordas definidas, hierarquia clara, aparência tátil/utilitária) combinada com uma paleta colorida vibrante para diferenciar entradas, saídas, investimentos e categorias.
 
 
 
-## 2. Restrições de Arquitetura
+## 2. Requisitos Funcionais Detalhados 
 
-| Categoria | Restrição | Impacto na Arquitetura |
-| :--- | :--- | :--- |
-| **Custo / Infraestrutura** | Operação **100% em free-tier** | Uso de *Backend-as-a-Service* (Supabase Free Tier), descarte de imagens para não consumir Storage e seleção de modelos de IA com cota gratuita. |
-| **Plataforma** | Exclusivamente **Mobile** (Android / iOS) | Uso de framework híbrido (**React Native / Expo**) para manter base única de código. |
-| **Back-end e Dados** | **Supabase** (PostgreSQL + Auth + Edge Functions) | Elimina servidor back-end dedicado; regras de acesso aplicadas via Row Level Security (RLS). |
-| **Segurança de Chaves** | Proibição de chaves de API no cliente | Toda comunicação com provedores de IA passa obrigatoriamente por **Supabase Edge Functions**. |
+### 2.1 Autenticação e Segurança de Acesso
+* **RF01 — Cadastro de Conta:** Registro utilizando **e-mail**, **nome de usuário** (único) e **apelido** (opcional).
+* **RF02 — Login com MFA (2FA):** Autenticação em duas etapas via **usuário/e-mail + senha**, seguida de envio de **token numérico/OTP por e-mail** para liberação da sessão.
+* **RF03 — Recuperação de Senha:** Fluxo de redefinição de senha via link/código enviado ao e-mail cadastrado.
+
+### 2.2 Onboarding (Primeiro Acesso)
+Fluxo guiado obrigatório após o primeiro login para configurar o ambiente financeiro do usuário:
+* **RF04 — Cadastro de Bancos/Instituições:** Registro dos nomes dos bancos/contas que o usuário utiliza (ex.: Nubank, Itaú, Carteira).
+* **RF05 — Origens de Renda:** Cadastro das fontes de entrada (ex.: Salário, Freelance, Dividendos).
+* **RF06 — Categorias de Despesa com Flag de Controle:** Cadastro de categorias personalizadas com a opção booleana **"Possui controle dedicado?"** (ex.: *Automóvel*). Categorias marcadas como controladas geram automaticamente **abas (tabs) dedicadas** na navegação inferior/secundária para acompanhamento isolado desses gastos.
+* **RF07 — Perfil de Investimentos:** Pergunta inicial se o usuário investe; em caso positivo, permite cadastrar os nomes/ativos de seus investimentos.
+
+### 2.3 Operação Financeira e Visualização
+* **RF08 — Tela Principal (Dashboard Mensal + Anual):**
+  * **Topo/Corpo Principal:** Filtro por mês/ano exibindo o saldo consolidado e o resumo das movimentações do período selecionado.
+  * **Rodapé/Seção Inferior:** Dashboard analítico com visão consolidada anual (evolução de receitas x despesas ao longo dos meses).
+* **RF09 — Tela de Entradas:** Lançamento de rendas vinculadas a uma origem de renda, banco/conta, valor e data.
+* **RF10 — Tela de Despesas:** Lançamento de despesas contendo:
+  * Data, valor, descrição, categoria e forma de pagamento (ex.: Pix, Débito, Crédito, Dinheiro).
+  * **Regra de Parcelamento e Recorrência:** Suporte a compras parceladas com indicador sequencial (`01/02`, `02/02`, gerando ou projetando as parcelas futuras) ou marcação de despesa fixa recorrente (**`Mensal`**).
+* **RF11 — Abas de Categorias Controladas:** Visualização filtrada em *tabs* para cada categoria marcada com controle especial no onboarding ou configurações.
 
 
+## 3. Impacto na Arquitetura e Modelo de Dados (arc42 — Seções 5 e 8)
 
-## 3. Escopo e Contexto (C4 Model — Nível 1)
+### 3.1 Ajustes no Supabase Auth (MFA e Login por Usuário)
+* **Login por Nome de Usuário:** Como o Supabase Auth autentica nativamente por e-mail, criaremos uma tabela `profiles` (`id`, `username`, `nickname`, `email`, `onboarding_completed`) com uma função RPC segura para resolver o `username` para `email` no momento do login.
+* **MFA por E-mail (OTP):** Utilização do fluxo de verificação de código por e-mail (`signInWithOtp` / verificação em duas etapas) integrado ao template de e-mail do Supabase Auth.
 
-### 3.1 Contexto de Negócio
-```
-[ Usuário Final ] ──( Registra entradas/saídas, categorias e consulta saldo )──> [ Sistema FIN ]
-                                                                                        │
-                                              ( Envia imagem/texto do comprovante ou pergunta financeira )
-                                                                                        ▼
-                                                                           [ Provedor de IA (Externo) ]
-```
+### 3.2 Modelo de Dados Expandido (PostgreSQL)
+* **`profiles`:** `id (UUID, PK/FK auth.users)`, `username (TEXT, UNIQUE)`, `nickname (TEXT, NULLABLE)`, `has_investments (BOOLEAN)`, `onboarding_completed (BOOLEAN)`.
+* **`banks`:** `id (UUID)`, `user_id (FK)`, `name (TEXT)`.
+* **`income_sources`:** `id (UUID)`, `user_id (FK)`, `name (TEXT)`.
+* **`expense_categories`:** `id (UUID)`, `user_id (FK)`, `name (TEXT)`, `has_dedicated_control (BOOLEAN)` *(define se vira uma Tab de controle)*.
+* **`investments`:** `id (UUID)`, `user_id (FK)`, `name (TEXT)`.
+* **`incomes` (Entradas):** `id (UUID)`, `user_id (FK)`, `bank_id (FK)`, `source_id (FK)`, `amount_cents (BIGINT)`, `description (TEXT)`, `received_date (DATE)`.
+* **`expenses` (Despesas):** `id (UUID)`, `user_id (FK)`, `bank_id (FK)`, `category_id (FK)`, `amount_cents (BIGINT)`, `description (TEXT)`, `payment_method (TEXT)`, `expense_date (DATE)`, `recurrence_type (ENUM: 'single' | 'installment' | 'monthly')`, `installment_current (INT, NULLABLE)`, `installment_total (INT, NULLABLE)`, `installment_group_id (UUID, NULLABLE)`.
 
-* **Usuário Final:** Interage com o aplicativo mobile para gerenciar transações, categorias e consultar o assistente financeiro.
-* **Provedor de IA (Externo — Agnóstico):** API externa de LLM com suporte a visão e texto (a ser definida), responsável por interpretar comprovantes e responder perguntas analíticas.
-
+### 3.3 Decisões Arquiteturais Adicionais (ADRs)
+* **ADR-07 — Agrupamento de Parcelas (`installment_group_id`):** Quando uma despesa é lançada como parcelada (ex.: `01/03`), o sistema gera os 3 registros futuros vinculados pelo mesmo `installment_group_id`, facilitando a visualização nos filtros mensais e no dashboard anual.
+* **ADR-08 — Abas Dinâmicas por Categoria Controlada:** A barra de abas consulta `expense_categories WHERE has_dedicated_control = true`, renderizando dinamicamente as visões específicas sem necessidade de alterar o código para cada nova categoria criada pelo usuário.
 
 
 ## 4. Estratégia de Solução
